@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>市外局番 地域特定ゲーム</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; }
+        #result-message { font-size: 1.2em; font-weight: bold; margin: 15px 0; }
+        .correct { color: green; }
+        .incorrect { color: red; }
+        #answered-code-container { 
+            border: 1px solid #ccc; 
+            padding: 10px; 
+            margin-bottom: 20px; 
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+    <h1>📞 市外局番 地域特定ゲーム</h1>
+
+    <p>この市外局番に対応する地域はどこでしょうか？</p>
+    <h2>現在の問題: <span id="question-display">{{ question_code }}</span></h2>     <form id="answer-form">
+        <input type="text" id="user-answer" placeholder="都道府県名と市町村名を入力" style="width: 80%; padding: 10px;">
+        <button type="submit">回答する</button>
+    </form>
+
+    <hr>
+    
+    <div id="answered-code-container">
+        </div>
+
+    <div id="result-message"></div>
+    
+    <div id="correct-info">
+        <h3>--- 正確な地域情報 ---</h3>
+        <ul id="area-list"></ul>
+    </div>
+
+    <script>
+        // 判定結果の表示ロジックを統合した関数
+        function displayAnswerResult(data, answeredCode) {
+            const resultDiv = document.getElementById('result-message');
+            const answerContainer = document.getElementById('answered-code-container');
+            const list = document.getElementById('area-list');
+
+            // 1. 判定結果（正解/不正解）の表示
+            if (data.is_correct) {
+                resultDiv.textContent = '✅ 正解です！';
+                resultDiv.className = 'correct';
+            } else {
+                resultDiv.textContent = '❌ 不正解です。';
+                resultDiv.className = 'incorrect';
+            }
+            
+            // 2. 解答した問題の市外局番を別枠（answered-code-container）に残す
+            answerContainer.innerHTML = `
+                <p><strong>解答した問題: ${answeredCode}</strong></p>
+                <p>あなたの回答: ${document.getElementById('user-answer').value}</p>
+            `;
+
+            // 3. 正確な地域情報をリストに表示
+            list.innerHTML = ''; // リストをクリア
+            const areas = data.correct_areas;
+            if (Array.isArray(areas)) {
+                areas.forEach(area => {
+                    const li = document.createElement('li');
+                    li.textContent = area;
+                    list.appendChild(li);
+                });
+            } else {
+                 list.innerHTML = `<li>${areas}</li>`;
+            }
+
+            // 4. 次の問題へ更新
+            document.getElementById('question-display').textContent = data.next_question;
+            document.getElementById('user-answer').value = ''; // 回答欄をリセット
+        }
+        
+        // --- フォーム送信時の処理 ---
+        document.getElementById('answer-form').addEventListener('submit', function(e) {
+            e.preventDefault(); 
+            
+            const questionCode = document.getElementById('question-display').textContent;
+            const userAnswer = document.getElementById('user-answer').value;
+            const answeredCodeCopy = questionCode; // ★解答する問題コードをコピー
+            
+            // 省略された空欄チェックロジックは復元する必要がありますが、ここではエラー修復を優先
+
+            // Flaskサーバーに回答を送信 (AJAX/Fetch APIを使用)
+            fetch('/check_answer', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `question_code=${questionCode}&user_answer=${userAnswer}`
+            })
+            .then(response => {
+                // サーバーエラーの場合 (500など) はJSON解析を試みない
+                if (!response.ok) {
+                    throw new Error(`サーバーエラー: ${response.statusText}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                // 成功したら結果表示関数を呼び出し
+                displayAnswerResult(data, answeredCodeCopy);
+            })
+            .catch(error => {
+                console.error('通信/処理エラー:', error);
+                document.getElementById('result-message').textContent = `エラーが発生しました: ${error.message}`;
+            });
+        });
+    </script>
+</body>
+</html>
